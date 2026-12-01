@@ -108,7 +108,8 @@ jobs:
 
             | 你的电脑 / Your computer | 下载这个 / Download |
             |---|---|
-            | Windows（推荐） | **SlideEase-Windows-Installer.exe** 双击安装 / installer |
+            | Windows（最推荐 / best） | **[Microsoft Store 微软商店](https://apps.microsoft.com/detail/9PHP23K8XCXH)**：没有安全提示，自动更新 / no security warning, auto-updates |
+            | Windows 安装包 / installer | **SlideEase-Windows-Installer.exe** 双击安装 / double-click to install |
             | Windows 免安装 / portable | SlideEase-Windows-Portable.zip 解压即用 / unzip and run |
             | Mac：Apple 芯片（M1 / M2 / M3 / M4…） | **SlideEase-macOS-Apple-Silicon.dmg** |
             | Mac：Intel 芯片 | SlideEase-macOS-Intel.dmg |

@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>SlideEase 种草视频（30 秒，竖屏 1080×1920）</title>
+<!--
+  预览：用浏览器直接打开本文件，自动循环播放。
+        点击画面：从头播放；S 键：显示 / 隐藏字幕；空格：暂停 / 继续。
+  出片：npx electron promo/render.js   （逐帧渲染成 MP4，输出到 promo/out/）
+  画面完全由 renderAt(t) 按时间计算，不依赖 CSS 动画，所以逐帧渲染和实时预览完全一致。
+-->
+<style>
+  html, body { margin: 0; height: 100%; background: #05060d; overflow: hidden; }
+  #stage { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: hidden; transform-origin: 0 0;
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif; color: #1f2430;
+    background: linear-gradient(165deg, #0a0d1f 0%, #151a3d 100%); }
+  #stage * { box-sizing: border-box; }
+  .abs { position: absolute; }
+  .hide { visibility: hidden; }
+
+  /* 背景 */
+  #grid { position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px); background-size: 72px 72px; -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0,0,0,.4) 60%, #000 100%); }
+  .glow { position: absolute; width: 1100px; height: 1100px; border-radius: 50%; filter: blur(10px); }
+  #glow1 { background: radial-gradient(circle, rgba(139,92,246,.42), transparent 62%); }
+  #glow2 { background: radial-gradient(circle, rgba(91,116,245,.40), transparent 62%); }
+
+  /* 每一镜的大标题 */
+  .title { position: absolute; z-index: 5; left: 0; right: 0; top: 210px; text-align: center; color: #fff; font-weight: 900; font-size: 92px; line-height: 1.2; letter-spacing: 2px; text-shadow: 0 8px 30px rgba(0,0,0,.45); }
+  .title .ln { display: block; }
+  .title em { font-style: normal; background: linear-gradient(90deg, #a5b4ff, #f0abfc); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .title .red { color: #ff6b6b; }
+  .title .green { color: #86efac; }
+
+  /* AI 助手聊天窗口 */
+  #chat { left: 90px; top: 560px; width: 900px; height: 860px; background: #fff; border-radius: 38px; box-shadow: 0 40px 100px rgba(0,0,0,.5); overflow: hidden; }
+  #chat .hd { position: absolute; left: 0; right: 0; top: 0; height: 100px; display: flex; align-items: center; gap: 16px; padding-left: 40px; border-bottom: 2px solid #eef0f5; font-size: 34px; font-weight: 700; color: #646b7d; }
+  #chat .hd i { width: 44px; height: 44px; border-radius: 13px; background: linear-gradient(135deg, #10b981, #0ea5e9); }
+  #flash { inset: 0; background: #ef4444; }
+  #inp { left: 30px; width: 840px; background: #f7f8fc; border: 2px solid #e3e6ee; border-radius: 28px; }
+  #inp .ph { position: absolute; left: 32px; top: 22px; font-size: 32px; color: #9aa0b0; }
+  #send { position: absolute; right: 14px; bottom: 14px; width: 58px; height: 58px; border-radius: 50%; background: linear-gradient(135deg, #5b74f5, #8b5cf6); color: #fff; display: grid; place-items: center; font-size: 30px; }
+  #tbl { left: 70px; top: 190px; width: 760px; border: 2px solid #e3e6ee; border-radius: 24px; padding: 26px 34px 18px; transform-origin: 0 0; box-shadow: 0 14px 34px rgba(20,30,70,.08); }
+  #tbl .h { font-size: 34px; font-weight: 800; color: #1f2430; margin-bottom: 10px; }
+  #tbl .r { display: flex; align-items: center; height: 84px; border-top: 2px solid #eef0f5; }
+  #tbl .k { width: 230px; font-size: 32px; color: #8a90a2; }
+  #tbl .v { font-size: 42px; font-weight: 800; color: #1f2430; }
+  .cell { display: inline-block; padding: 2px 14px; border-radius: 12px; }
+  #badge { left: 610px; top: 146px; font-size: 30px; font-weight: 800; color: #047857; background: #d1fae5; border: 2px solid #6ee7b7; border-radius: 999px; padding: 6px 22px; }
+  #reply { left: 30px; top: 404px; width: 552px; padding: 16px; background: #f1f3fa; border-radius: 26px; transform-origin: 0 0; }
+  #ms { position: relative; width: 520px; height: 292px; background: linear-gradient(160deg, #fff, #f4f6fd); border-radius: 16px; box-shadow: 0 8px 22px rgba(20,30,70,.1); }
+  #ms .t { position: absolute; left: 26px; top: 20px; font-size: 30px; font-weight: 800; }
+  #ms .n { position: absolute; left: 26px; top: 62px; font-size: 72px; font-weight: 900; color: #3b4fe0; line-height: 1.1; }
+  #ms .n small { font-size: 28px; color: #1f2430; margin-left: 6px; }
+  #ms .y { position: absolute; left: 26px; top: 156px; font-size: 22px; font-weight: 700; color: #059669; }
+  #ms .c { position: absolute; left: 26px; top: 206px; font-size: 24px; color: #374151; }
+  #ms .bars, #slide .bars { position: absolute; display: flex; align-items: flex-end; }
+  #ms .bars { right: 26px; bottom: 26px; gap: 14px; height: 180px; }
+  #ms .bars i, #slide .bars i { display: block; border-radius: 8px 8px 0 0; background: linear-gradient(180deg, #a5b4fc, #6366f1); }
+  #ms .bars i { width: 40px; }
+  #ms .bars i:last-child, #slide .bars i:last-child { background: linear-gradient(180deg, #f0abfc, #a855f7); }
+  .hl { background: #fde68a; border-radius: 6px; padding: 0 6px; }
+
+  #ban { left: 700px; top: 560px; width: 300px; height: 300px; font-size: 250px; line-height: 300px; text-align: center; filter: drop-shadow(0 18px 30px rgba(0,0,0,.45)); }
+
+  /* 飞进软件的 HTML 文件 */
+  #file { width: 160px; height: 200px; margin: -100px 0 0 -80px; background: linear-gradient(160deg, #fff, #eef1fd); border: 3px solid #c9d2f7; border-radius: 20px; box-shadow: 0 24px 50px rgba(0,0,0,.4); }
+  #file::before { content: ''; position: absolute; right: -3px; top: -3px; width: 46px; height: 46px; background: linear-gradient(225deg, #0f1430 50%, #dbe2fb 50%); border-radius: 0 20px 0 10px; }
+  #file b { position: absolute; left: 18px; right: 18px; bottom: 20px; height: 46px; border-radius: 9px; background: #5b74f5; color: #fff; font: 900 26px/46px "Segoe UI", sans-serif; text-align: center; letter-spacing: 1px; }
+
+  /* SlideEase 软件窗口 */
+  #appw { left: 40px; top: 520px; width: 1000px; height: 780px; background: #fff; border-radius: 30px; overflow: hidden; box-shadow: 0 40px 100px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08); }
+  #appw .tb { position: absolute; left: 0; right: 0; top: 0; height: 70px; background: #f7f8fb; border-bottom: 2px solid #e6e8ef; }
+  #appw .tb img { position: absolute; left: 22px; top: 15px; width: 40px; height: 40px; border-radius: 10px; }
+  #appw .tb .nm { position: absolute; left: 74px; top: 0; line-height: 70px; font-size: 28px; font-weight: 800; color: #1f2430; }
+  #appw .tb .btn { position: absolute; top: 14px; width: 100px; height: 42px; border: 2px solid #e3e6ee; border-radius: 10px; background: #fff; font-size: 22px; line-height: 38px; text-align: center; color: #374151; }
+  #appw .thumbs { position: absolute; left: 0; top: 70px; bottom: 0; width: 140px; background: #fafbfd; border-right: 2px solid #e6e8ef; padding: 18px 16px; }
+  #appw .thumbs i { display: block; height: 66px; margin-bottom: 18px; border-radius: 8px; background: #e9ecf6; border: 3px solid transparent; }
+  #appw .thumbs i:first-child { border-color: #5b74f5; background: #eef1fe; }
+  #appw .panel { position: absolute; right: 0; top: 70px; bottom: 0; width: 220px; background: #fafbfd; border-left: 2px solid #e6e8ef; padding: 24px 20px; font-size: 20px; color: #646b7d; }
+  #appw .panel .pt { font-weight: 800; color: #8a90a2; margin-bottom: 18px; }
+  #appw .panel .pr { display: flex; justify-content: space-between; align-items: center; height: 44px; color: #374151; }
+  #appw .panel .pr b { min-width: 64px; height: 36px; line-height: 32px; text-align: center; border: 2px solid #e3e6ee; border-radius: 8px; background: #fff; font-weight: 700; }
+  #appw .cv { position: absolute; left: 140px; right: 220px; top: 70px; bottom: 0; background: #eceef4; }
+  #slide { position: absolute; left: 20px; top: 186px; width: 600px; height: 338px; background: linear-gradient(160deg, #fff, #f4f6fd); border-radius: 10px; box-shadow: 0 10px 28px rgba(0,0,0,.1); color: #0f1222; }
+  #slide .yr { position: absolute; left: 40px; top: 30px; font-size: 22px; font-weight: 700; color: #8a90a2; letter-spacing: 1px; }
+  #slide .ti { position: absolute; left: 40px; top: 66px; font-size: 44px; font-weight: 800; white-space: nowrap; }
+  #slide .nu { position: absolute; left: 40px; top: 122px; font-size: 104px; font-weight: 900; line-height: 1.05; color: #3b4fe0; white-space: nowrap; }
+  #slide .nu small { font-size: 40px; color: #0f1222; margin-left: 8px; font-weight: 800; }
+  #slide .yo { position: absolute; left: 40px; top: 242px; font-size: 24px; font-weight: 700; color: #059669; }
+  #slide .cl { position: absolute; left: 40px; top: 284px; font-size: 26px; color: #374151; white-space: nowrap; }
+  #slide .bars { right: 36px; bottom: 36px; gap: 16px; height: 270px; }
+  #slide .bars i { width: 50px; }
+  .ed { display: inline-block; min-width: 10px; }
+  #frame { border: 3px solid #5b74f5; border-radius: 6px; }
+  #frame i { position: absolute; width: 14px; height: 14px; background: #fff; border: 3px solid #5b74f5; border-radius: 50%; }
+  #frame i:nth-child(1) { left: -9px; top: -9px; } #frame i:nth-child(2) { right: -9px; top: -9px; }
+  #frame i:nth-child(3) { left: -9px; bottom: -9px; } #frame i:nth-child(4) { right: -9px; bottom: -9px; }
+  #ftag { left: -3px; top: -38px; font-size: 18px; font-weight: 700; color: #fff; background: #5b74f5; border-radius: 6px; padding: 3px 10px; white-space: nowrap; }
+  #caret { width: 4px; background: #0f1222; }
+  #cursor { width: 46px; height: 46px; margin: -6px 0 0 -8px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.35)); z-index: 9; }
+  #cursor svg { width: 100%; height: 100%; display: block; }
+  #ring { width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; border: 5px solid #5b74f5; z-index: 8; }
+  #toast { left: 50%; bottom: 40px; transform: translateX(-50%); background: rgba(31,36,48,.92); color: #fff; font-size: 28px; font-weight: 700; padding: 14px 30px; border-radius: 14px; white-space: nowrap; }
+
+  /* 电脑 + 云端 */
+  #laptop .scr { position: absolute; left: 245px; top: 742px; width: 590px; height: 476px; border: 18px solid #2b3045; border-radius: 30px; box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+  #laptop .base { position: absolute; left: 170px; top: 1214px; width: 740px; height: 40px; background: linear-gradient(180deg, #4b5167, #2b3045); border-radius: 6px 6px 26px 26px; }
+  #lglow { left: 90px; top: 640px; width: 900px; height: 720px; border-radius: 50%; background: radial-gradient(ellipse, rgba(34,197,94,.33), transparent 66%); }
+  #llabel { left: 0; right: 0; top: 1286px; text-align: center; font-size: 40px; font-weight: 800; color: #86efac; }
+  #cloud { left: 440px; top: 410px; width: 200px; text-align: center; font-size: 150px; line-height: 170px; }
+  #cloud small { display: block; font-size: 30px; line-height: 1; color: rgba(255,255,255,.6); font-weight: 700; margin-top: -6px; }
+  #dline { left: 537px; top: 640px; width: 0; height: 100px; border-left: 6px dashed rgba(255,255,255,.55); transform-origin: 50% 100%; }
+  #xmark { left: 490px; top: 640px; width: 100px; height: 100px; border-radius: 50%; background: #ef4444; color: #fff; font-size: 66px; font-weight: 900; line-height: 100px; text-align: center; box-shadow: 0 10px 30px rgba(239,68,68,.5); }
+  #nup { left: 610px; top: 658px; font-size: 40px; font-weight: 900; color: #ff8a8a; }
+  #shield { left: 760px; top: 1100px; width: 130px; height: 130px; border-radius: 50%; background: #22c55e; display: grid; place-items: center; font-size: 72px; box-shadow: 0 12px 34px rgba(34,197,94,.55); border: 6px solid #0a0d1f; }
+
+  /* 结尾 */
+  #end img { position: absolute; left: 400px; top: 540px; width: 280px; height: 280px; border-radius: 64px; box-shadow: 0 30px 80px rgba(91,116,245,.5); }
+  #end .nm, #end .l1, #end .site { position: absolute; left: 0; right: 0; text-align: center; }
+  #end .nm { top: 870px; font-size: 104px; font-weight: 900; color: #fff; letter-spacing: 2px; }
+  #end .l1 { top: 1020px; font-size: 52px; font-weight: 800; color: rgba(255,255,255,.88); }
+  #end .free { position: absolute; left: 0; right: 0; top: 1124px; text-align: center; }
+  #end .free span { display: inline-block; font-size: 62px; font-weight: 900; color: #86efac; background: rgba(34,197,94,.16); border: 3px solid #4ade80; border-radius: 999px; padding: 16px 52px; box-shadow: 0 0 60px rgba(34,197,94,.35); }
+  #end .site { top: 1290px; font-size: 50px; font-weight: 800; color: #c7d0ff; letter-spacing: 1px; }
+
+  /* 字幕 */
+  #sub { left: 40px; right: 40px; top: 1478px; text-align: center; }
+  #sub span { display: inline-block; max-width: 1000px; font-size: 50px; font-weight: 800; line-height: 1.35; color: #fff; background: rgba(0,0,0,.6); padding: 14px 30px; border-radius: 18px; }
+
+  /* 封面专用 */
+  #cover { left: 0; right: 0; top: 1470px; text-align: center; }
+  #cover .tag { display: inline-block; font-size: 56px; font-weight: 900; color: #fff; background: linear-gradient(90deg, #5b74f5, #8b5cf6); padding: 18px 46px; border-radius: 999px; box-shadow: 0 16px 40px rgba(91,116,245,.5); }
+  #cover .who { margin-top: 44px; display: inline-flex; align-items: center; gap: 22px; font-size: 54px; font-weight: 900; color: #fff; }
+  #cover .who img { width: 96px; height: 96px; border-radius: 24px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="glow1" class="glow"></div>
+  <div id="glow2" class="glow"></div>
+  <div id="grid"></div>
+
+  <div id="t1" class="title"><span class="ln">别让 AI 比你老板</span><span class="ln">还<em>清楚公司营收</em></span></div>
+  <div id="t2" class="title"><span class="ln">先<span class="green">脱敏</span>，再喂 AI</span></div>
+  <div id="t3" class="title"><span class="ln">让 AI 用<em>脱敏数据</em>排版</span></div>
+  <div id="t4" class="title" style="font-size:84px"><span class="ln">双击就改，<em>像改 PPT</em></span></div>
+  <div id="t5" class="title"><span class="ln">真数据，<span class="green">不出电脑</span></span></div>
+
+  <!-- AI 助手 -->
+  <div id="chat" class="abs">
+    <div class="hd"><i></i>AI 助手</div>
+    <div id="inp" class="abs"><div class="ph">给 AI 发消息…</div><div id="send">➤</div></div>
+    <div id="tbl" class="abs">
+      <div class="h">2026 Q3 营收明细</div>
+      <div class="r"><span class="k">区域</span><span class="v"><span class="cell" id="c1">华东区</span></span></div>
+      <div class="r"><span class="k">营收</span><span class="v"><span class="cell" id="c2">3,826 万</span></span></div>
+      <div class="r"><span class="k">同比</span><span class="v"><span class="cell">+12%</span></span></div>
+      <div class="r"><span class="k">主要客户</span><span class="v"><span class="cell" id="c3">星河科技</span></span></div>
+    </div>
+    <div id="badge" class="abs">✓ 已脱敏</div>
+    <div id="reply" class="abs">
+      <div id="ms">
+        <div class="t" id="ms1"><span class="hl">A 区</span>营收</div>
+        <div class="n" id="ms2"><span class="hl">1,000</span><small>万</small></div>
+        <div class="y" id="ms3">▲ 同比 +12%</div>
+        <div class="c" id="ms4">主要客户：<span class="hl">客户甲</span></div>
+        <div class="bars" id="msb"><i></i><i></i><i></i></div>
+      </div>
+    </div>
+    <div id="flash" class="abs"></div>
+  </div>
+  <div id="ban" class="abs">🚫</div>
+
+  <!-- SlideEase 软件 -->
+  <div id="appw" class="abs">
+    <div class="tb"><img src="../build/icon.png" alt="" /><span class="nm">SlideEase</span>
+      <span class="btn" style="left:264px">打开</span><span class="btn" id="bsave" style="left:378px">保存</span><span class="btn" style="left:492px">撤销</span></div>
+    <div class="thumbs"><i></i><i></i><i></i><i></i></div>
+    <div class="panel"><div class="pt">文字</div>
+      <div class="pr">字号 <b id="pfs">—</b></div><div class="pr">颜色 <b style="background:#1f2430;border-color:#1f2430">&nbsp;</b></div><div class="pr">加粗 <b>B</b></div>
+      <div class="pt" style="margin-top:26px">外观</div><div class="pr">透明度 <b>100%</b></div><div class="pr">圆角 <b>8</b></div></div>
+    <div class="cv">
+      <div id="slide">
+        <div class="yr">2026 Q3</div>
+        <div class="ti" id="lt"><span class="ed" id="eTitle">A 区</span>营收</div>
+        <div class="nu" id="ln"><span class="ed" id="eNum">1,000</span><small>万</small></div>
+        <div class="yo">▲ 同比 +12%</div>
+        <div class="cl" id="lc">主要客户：<span class="ed" id="eCli">客户甲</span></div>
+        <div class="bars" id="sb"><i></i><i></i><i></i></div>
+        <div id="frame" class="abs"><i></i><i></i><i></i><i></i></div>
+        <div id="caret" class="abs"></div>
+      </div>
+    </div>
+    <div id="ring" class="abs"></div>
+    <div id="cursor" class="abs"><svg viewBox="0 0 24 24"><path d="M4 2l16 11-7 1.5 4 7-3 1.5-4-7L5 21z" fill="#1f2430" stroke="#fff" stroke-width="1.6"/></svg></div>
+    <div id="toast" class="abs">✓ 已保存到本机</div>
+  </div>
+  <div id="file" class="abs"><b>HTML</b></div>
+
+  <!-- 电脑 + 云端 -->
+  <div id="lglow" class="abs"></div>
+  <div id="laptop" class="abs" style="inset:0"><div class="scr"></div><div class="base"></div></div>
+  <div id="llabel" class="abs">你的电脑</div>
+  <div id="cloud" class="abs">☁️<small>云端</small></div>
+  <div id="dline" class="abs"></div>
+  <div id="xmark" class="abs">✕</div>
+  <div id="nup" class="abs">不上传</div>
+  <div id="shield" class="abs">🛡️</div>
+
+  <!-- 结尾 -->
+  <div id="end" class="abs" style="inset:0">
+    <img src="../build/icon.png" alt="" id="eIcon" />
+    <div class="nm" id="eName">SlideEase</div>
+    <div class="l1" id="eL1">效率交给 AI，饭碗留给自己</div>
+    <div class="free" id="eFree"><span>完全免费 · 开源 · 无广告</span></div>
+    <div class="site" id="eSite">官网：7na7.com</div>
+  </div>
+
+  <div id="sub" class="abs"><span></span></div>
+  <div id="cover" class="abs hide"><div class="tag">先脱敏，再喂 AI · 完全免费</div><br /><div class="who"><img src="../build/icon.png" alt="" />SlideEase</div></div>
+</div>
+
+<script>
+/* ===================== 字幕（也是配音稿） ===================== */
+const SUBS = [
+  [0.0, 3.0, '别让 AI 比你老板还清楚公司营收'],
+  [3.0, 7.0, '用 AI 做汇报之前，先把真实数据脱敏'],
+  [7.0, 11.0, '让 AI 用脱敏数据，把版式做漂亮'],
+  [11.0, 13.0, '回到自己电脑，用 SlideEase 打开'],
+  [13.0, 17.0, '双击就能改，像改 PPT 一样'],
+  [17.0, 20.0, '改文字、改数字，不用懂代码'],
+  [20.0, 22.5, '保存在自己电脑上'],
+  [22.5, 25.0, '不会上传任何文件信息和内容'],
+  [25.0, 27.5, '效率交给 AI，饭碗留给自己'],
+  [27.5, 30.0, 'SlideEase，完全免费，官网 7na7.com'],
+];
+const DURATION = 30;
+
+/* ===================== 工具 ===================== */
+const $ = (id) => document.getElementById(id);
+const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const p = (t, a, b) => cl((t - a) / (b - a));
+const lerp = (a, b, x) => a + (b - a) * x;
+const eo = (x) => 1 - Math.pow(1 - x, 3);
+const eio = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const back = (x) => { const c1 = 1.70158, c3 = c1 + 1; return x <= 0 ? 0 : 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+// 淡入淡出窗口：a→b 淡入，c→d 淡出
+const win = (t, a, b, c, d) => Math.min(eo(p(t, a, b)), c == null ? 1 : 1 - p(t, c, d));
+function show(el, o, tr) {
+  el.style.opacity = o.toFixed(4);
+  el.style.visibility = o <= 0.002 ? 'hidden' : 'visible';
+  if (tr != null) el.style.transform = tr;
+}
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, x) => { const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => Math.round(lerp(v, B[i], x))).join(',')})`; };
+// 元素相对某个祖先的位置（用 offset 计算，不受 transform 影响）
+function offIn(el, anc) {
+  let x = 0, y = 0;
+  for (let e = el; e && e !== anc; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; }
+  return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+}
+// 打字效果：先逐字删掉旧文字，再逐字打出新文字
+function typed(t, oldS, newS, d0, d1, t0, t1) {
+  const o = [...oldS], n = [...newS];
+  if (t < d0) return oldS;
+  if (t < d1) return o.slice(0, Math.round(o.length * (1 - p(t, d0, d1)))).join('');
+  if (t < t0) return '';
+  if (t < t1) return n.slice(0, Math.ceil(n.length * p(t, t0, t1))).join('');
+  return newS;
+}
+
+/* ===================== 每一帧 ===================== */
+function renderAt(t, opt = {}) {
+  const subsOn = opt.subs !== false;
+
+  // 背景光晕缓慢漂移；结尾更亮
+  const endK = p(t, 24.8, 25.8);
+  $('glow1').style.transform = `translate(${380 + Math.sin(t * 0.35) * 70}px, ${-260 + Math.cos(t * 0.3) * 60}px)`;
+  $('glow2').style.transform = `translate(${-480 + Math.cos(t * 0.28) * 70}px, ${1050 - endK * 500 + Math.sin(t * 0.33) * 60}px)`;
+  $('glow1').style.opacity = 0.8 + endK * 0.2;
+
+  // 大标题
+  const T = [
+    ['t1', [[0.05, 0.3], [0.32, 0.6]], 2.85, 3.1],
+    ['t2', [[3.1, 3.4]], 6.85, 7.1],
+    ['t3', [[7.1, 7.4]], 10.8, 11.1],
+    ['t4', [[12.9, 13.2]], 19.95, 20.2],
+    ['t5', [[20.2, 20.5]], 24.7, 25.0],
+  ];
+  for (const [id, ins, oa, ob] of T) {
+    const el = $(id);
+    const out = 1 - p(t, oa, ob);
+    show(el, t < ins[0][0] || t > ob ? 0 : 1);
+    [...el.querySelectorAll('.ln')].forEach((ln, i) => {
+      const e = back(p(t, ins[i][0], ins[i][1]));
+      show(ln, Math.min(cl(e), out), `translateY(${(1 - e) * 46}px) scale(${lerp(0.92, 1, cl(e))})`);
+    });
+  }
+
+  /* ---------- 第 1～3 镜：AI 助手 ---------- */
+  {
+    const ci = eo(p(t, 0, 0.35));
+    const co = eio(p(t, 10.8, 11.4));
+    let sx = 0;
+    if (t > 1.45 && t < 1.9) sx = Math.sin((t - 1.45) * 62) * 20 * (1 - p(t, 1.45, 1.9));
+    show($('chat'), Math.min(ci, 1 - co), `translate(${sx}px, ${-50 * co}px) scale(${lerp(0.94, 1, ci) - 0.08 * co})`);
+    show($('flash'), t > 1.45 ? 0.16 * (1 - p(t, 1.45, 1.95)) : 0);
+
+    // 禁止标志砸下
+    const b = p(t, 1.1, 1.45);
+    const be = back(b);
+    show($('ban'), t < 1.1 ? 0 : Math.min(1, b * 3) * (1 - p(t, 3.0, 3.35)), `scale(${lerp(2.4, 1, be)}) rotate(${lerp(-16, 0, cl(be))}deg)`);
+
+    // 表格：粘贴 → 脱敏 → 发出去
+    const ti = eo(p(t, 0.45, 0.9));
+    const sent = eio(p(t, 7.0, 7.8));
+    $('tbl').style.background = mix('#ffffff', '#eef1fe', sent);
+    $('tbl').style.borderColor = mix('#e3e6ee', '#c9d2f7', sent);
+    show($('tbl'), ti, `translate(${326 * sent}px, ${(1 - ti) * 40 - 80 * sent}px) scale(${1 - 0.38 * sent})`);
+    const hl = p(t, 3.3, 3.7);
+    const flips = [['c1', 3.9, '华东区', 'A 区'], ['c2', 4.5, '3,826 万', '1,000 万'], ['c3', 5.1, '星河科技', '客户甲']];
+    for (const [id, f, real, masked] of flips) {
+      const el = $(id);
+      const q = p(t, f, f + 0.32);
+      el.textContent = t < f + 0.16 ? real : masked;
+      el.style.background = `rgba(253, 230, 138, ${hl})`;
+      el.style.transform = `scaleY(${t < f ? 1 : q < 0.5 ? 1 - 2 * q : 2 * q - 1})`;
+    }
+    const bg = back(p(t, 5.7, 6.0));
+    show($('badge'), cl(bg) * (1 - p(t, 6.9, 7.1)), `scale(${lerp(0.4, 1, bg)})`);
+
+    // 输入框：发送后缩成底部的一条
+    const ie = eio(p(t, 7.0, 7.6));
+    const inp = $('inp');
+    inp.style.top = lerp(130, 744, ie) + 'px';
+    inp.style.height = lerp(680, 86, ie) + 'px';
+    show(inp.querySelector('.ph'), p(t, 7.45, 7.75));
+    const sp = t > 6.7 && t < 7.05 ? Math.sin(p(t, 6.7, 7.05) * Math.PI) : 0;
+    $('send').style.transform = `scale(${1 + 0.22 * sp})`;
+
+    // AI 回复：一页幻灯片
+    const re = back(p(t, 7.9, 8.35));
+    show($('reply'), cl(re * 1.4), `scale(${lerp(0.85, 1, re)})`);
+    ['ms1', 'ms2', 'ms3', 'ms4'].forEach((id, i) => show($(id), eo(p(t, 8.3 + i * 0.15, 8.55 + i * 0.15)), `translateY(${(1 - eo(p(t, 8.3 + i * 0.15, 8.55 + i * 0.15))) * 16}px)`));
+    [60, 105, 170].forEach((h, i) => ($('msb').children[i].style.height = h * eo(p(t, 8.8 + i * 0.15, 9.4 + i * 0.15)) + 'px'));
+  }
+
+  /* ---------- 第 4 镜：拖进 SlideEase，双击改数据 ---------- */
+  const slide = $('slide');
+  const appw = $('appw');
+  {
+    // 文件飞进软件
+    const fi = back(p(t, 10.95, 11.25));
+    const ff = eio(p(t, 11.45, 12.05));
+    const x = lerp(396, 500, ff), y = lerp(1126, 945, ff) - 160 * Math.sin(Math.PI * ff);
+    const fo = Math.min(cl(fi * 1.5), 1 - p(t, 12.0, 12.25));
+    $('file').style.left = x + 'px';
+    $('file').style.top = y + 'px';
+    show($('file'), t < 10.95 ? 0 : fo, `scale(${lerp(0.5, 1, fi) - 0.35 * ff}) rotate(${lerp(-8, 0, ff)}deg)`);
+
+    // 软件窗口：出现 → 放大数字 → 缩回 → 装进电脑
+    const ai = eo(p(t, 11.2, 11.8));
+    const zIn = eio(p(t, 12.8, 13.4)), zOut = eio(p(t, 15.4, 16.0));
+    const z = 1 + 0.3 * zIn * (1 - zOut);
+    const sh = eio(p(t, 21.4, 22.2));
+    const ln = offIn($('ln'), appw);
+    if (t < 21) appw.style.transformOrigin = `${ln.x + 150}px ${ln.y + 58}px`;
+    else appw.style.transformOrigin = '500px 390px';
+    const o = Math.min(ai, 1 - p(t, 24.7, 25.1));
+    show(appw, t < 11.2 ? 0 : o, `translateY(${(1 - ai) * 70 + 70 * sh}px) scale(${t < 21 ? z : lerp(1, 0.5, sh)})`);
+    show(slide, eo(p(t, 12.0, 12.35)));
+
+    // 三处修改
+    const E = [
+      { el: $('eNum'), old: '1,000', neu: '3,826', d: [13.5, 13.9], ty: [14.0, 15.0], fr: [13.25, 15.9], fs: '104' },
+      { el: $('eTitle'), old: 'A 区', neu: '华东区', d: [16.95, 17.15], ty: [17.2, 17.7], fr: [16.85, 17.95], fs: '44' },
+      { el: $('eCli'), old: '客户甲', neu: '星河科技', d: [18.6, 18.8], ty: [18.85, 19.45], fr: [18.5, 19.7], fs: '26' },
+    ];
+    let active = null;
+    for (const e of E) {
+      e.el.textContent = e.old; // 先量一下改前整行的宽度
+      e.w0 = e.el.parentElement.offsetWidth;
+      e.el.textContent = typed(t, e.old, e.neu, e.d[0], e.d[1], e.ty[0], e.ty[1]);
+      if (t >= e.fr[0] && t <= e.fr[1]) active = e;
+    }
+    const fr = $('frame'), ca = $('caret');
+    if (active) {
+      const r = offIn(active.el, slide);
+      // 选框框住整行元素（像软件里选中一个文本框），光标跟在正在编辑的文字后面
+      const L = offIn(active.el.parentElement, slide);
+      // 文字删空时文本框不跟着缩小：取改前、改后两种内容里较宽的那个
+      const lw = Math.max(L.w, active.w0);
+      Object.assign(fr.style, { left: L.x - 10 + 'px', top: L.y - 6 + 'px', width: lw + 20 + 'px', height: L.h + 12 + 'px' });
+      show(fr, 1);
+      const typing = t >= active.d[0] && t <= active.ty[1] + 0.15;
+      Object.assign(ca.style, { left: r.x + r.w + 2 + 'px', top: r.y + r.h * 0.12 + 'px', height: r.h * 0.76 + 'px' });
+      show(ca, typing || Math.floor(t * 2.6) % 2 === 0 ? 1 : 0);
+      $('pfs').textContent = active.fs;
+    } else { show(fr, 0); show(ca, 0); $('pfs').textContent = '—'; }
+
+    // 改完数字，柱状图跟着变高
+    const g = eo(p(t, 15.0, 15.6));
+    const bi = eo(p(t, 12.3, 12.9));
+    [[90, 104], [150, 176], [220, 262]].forEach(([a, b], i) => ($('sb').children[i].style.height = lerp(a, b, g) * bi + 'px'));
+
+    // 鼠标：位置根据文字实际位置计算
+    const at = (el) => { const r = offIn(el, appw); return [r.x + Math.min(r.w, 140) * 0.55, r.y + r.h * 0.55]; };
+    const pN = at($('eNum')), pT = at($('eTitle')), pC = at($('eCli'));
+    const pS = [378 + 50, 35];
+    const K = [[12.2, 760, 720], [12.9, ...pN], [16.25, ...pN], [16.6, ...pT], [17.95, ...pT], [18.3, ...pC], [19.65, ...pC], [20.2, ...pS], [99, ...pS]];
+    let cx = K[0][1], cy = K[0][2];
+    for (let i = 0; i < K.length - 1; i++) {
+      if (t >= K[i][0] && t <= K[i + 1][0]) {
+        const e = eio(p(t, K[i][0], K[i + 1][0]));
+        cx = lerp(K[i][1], K[i + 1][1], e); cy = lerp(K[i][2], K[i + 1][2], e);
+      }
+    }
+    if (t > K[K.length - 2][0]) { cx = pS[0]; cy = pS[1]; }
+    const cur = $('cursor');
+    cur.style.left = cx + 'px'; cur.style.top = cy + 'px';
+    show(cur, win(t, 12.2, 12.45, 21.3, 21.6));
+    // 点击时的圆圈
+    const clicks = [13.05, 13.2, 16.65, 16.8, 18.35, 18.5, 20.3];
+    let rk = -1;
+    for (const c of clicks) if (t >= c && t < c + 0.4) rk = c;
+    const ring = $('ring');
+    ring.style.left = cx + 'px'; ring.style.top = cy + 'px';
+    if (rk > 0) { const q = p(t, rk, rk + 0.4); show(ring, 1 - q, `scale(${lerp(0.3, 1.6, eo(q))})`); } else show(ring, 0);
+    $('bsave').style.background = t > 20.3 && t < 20.6 ? '#e8ecfd' : '#fff';
+    $('bsave').style.borderColor = t > 20.3 && t < 20.6 ? '#5b74f5' : '#e3e6ee';
+    const tq = win(t, 20.45, 20.6, 21.25, 21.45);
+    show($('toast'), tq, `translate(-50%, ${(1 - tq) * 20}px)`);
+  }
+
+  /* ---------- 第 5 镜：真数据不出电脑 ---------- */
+  {
+    const outK = (a, b) => win(t, a, b, 24.7, 25.1);
+    show($('laptop'), outK(21.6, 22.2));
+    show($('lglow'), outK(22.2, 22.7) * (0.8 + 0.2 * Math.sin(t * 4)));
+    show($('llabel'), outK(22.3, 22.6), `translateY(${(1 - eo(p(t, 22.3, 22.6))) * 20}px)`);
+    show($('cloud'), outK(22.2, 22.5), `translateY(${(1 - eo(p(t, 22.2, 22.5))) * -30}px)`);
+    show($('dline'), outK(22.5, 22.6), `scaleY(${eo(p(t, 22.5, 23.0))})`);
+    const xe = back(p(t, 23.05, 23.35));
+    show($('xmark'), t < 23.05 ? 0 : Math.min(cl(xe * 2), 1 - p(t, 24.7, 25.1)), `scale(${lerp(0.2, 1, xe)})`);
+    show($('nup'), outK(23.3, 23.6), `translateX(${(1 - eo(p(t, 23.3, 23.6))) * -20}px)`);
+    const se = back(p(t, 23.5, 23.8));
+    show($('shield'), t < 23.5 ? 0 : Math.min(cl(se * 2), 1 - p(t, 24.7, 25.1)), `scale(${lerp(0.3, 1, se)})`);
+  }
+
+  /* ---------- 第 6 镜：结尾 ---------- */
+  {
+    show($('end'), t < 25.2 ? 0 : 1);
+    const ie = back(p(t, 25.3, 25.9));
+    show($('eIcon'), cl(ie * 1.6), `scale(${lerp(0.3, 1, ie)})`);
+    const up = (el, a) => { const e = eo(p(t, a, a + 0.35)); show(el, e, `translateY(${(1 - e) * 36}px)`); };
+    up($('eName'), 26.0);
+    up($('eL1'), 26.4);
+    const fe = back(p(t, 26.9, 27.25));
+    const pulse = t > 27.3 ? 1 + 0.035 * Math.sin((t - 27.3) * 5) : 1;
+    show($('eFree'), cl(fe * 1.5), `scale(${lerp(0.6, 1, fe) * pulse})`);
+    up($('eSite'), 27.5);
+  }
+
+  /* ---------- 字幕 ---------- */
+  const sub = $('sub');
+  const line = SUBS.find(([a, b]) => t >= a && t < b) || (t >= DURATION ? SUBS[SUBS.length - 1] : null);
+  if (subsOn && line) {
+    sub.firstChild.textContent = line[2];
+    show(sub, Math.min(p(t, line[0], line[0] + 0.15), t >= DURATION ? 1 : 1 - p(t, line[1] - 0.12, line[1])));
+  } else show(sub, 0);
+  $('cover').classList.toggle('hide', !opt.cover);
+}
+window.renderAt = renderAt;
+window.SUBS = SUBS;
+
+/* ===================== 预览模式：自动循环播放 ===================== */
+const RENDER = new URLSearchParams(location.search).has('render');
+function fit() {
+  const st = $('stage');
+  if (RENDER) { st.style.transform = 'none'; return; }
+  const k = Math.min(innerWidth / 1080, innerHeight / 1920);
+  st.style.transform = `translate(${(innerWidth - 1080 * k) / 2}px, ${(innerHeight - 1920 * k) / 2}px) scale(${k})`;
+}
+addEventListener('resize', fit);
+fit();
+if (RENDER) {
+  renderAt(0);
+} else {
+  let start = performance.now(), paused = false, pausedAt = 0, subs = true;
+  const loop = (now) => {
+    if (!paused) {
+      let t = (now - start) / 1000;
+      if (t > DURATION + 1.5) { start = now; t = 0; }
+      renderAt(Math.min(t, DURATION), { subs });
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  addEventListener('click', () => { start = performance.now(); paused = false; });
+  addEventListener('keydown', (e) => {
+    if (e.key === 's' || e.key === 'S') subs = !subs;
+    if (e.key === ' ') { paused = !paused; if (paused) pausedAt = performance.now(); else start += performance.now() - pausedAt; }
+  });
+}
+</script>
+</body>
+</html>

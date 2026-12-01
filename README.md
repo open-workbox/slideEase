@@ -12,7 +12,11 @@
 ![SlideEase start screen](screenShot/home-en.png)  
 ![SlideEase start screen](screenShot/editor.jpg)  
 
-- Download: [GitHub Releases](https://github.com/open-workbox/SlideEase/releases). Windows (installer / portable zip), macOS (Apple Silicon / Intel), Linux (AppImage / deb)
+<a href="https://apps.microsoft.com/detail/9PHP23K8XCXH"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" width="200" /></a>
+
+- **Windows (recommended): [Microsoft Store](https://apps.microsoft.com/detail/9PHP23K8XCXH).** Installs with no security warning and updates automatically. Or in a terminal: `winget install --id 9PHP23K8XCXH --source msstore`
+- **Windows 推荐从 [Microsoft Store 微软商店](https://apps.microsoft.com/detail/9PHP23K8XCXH) 安装**：没有安全提示，自动更新。也可以在终端执行 `winget install --id 9PHP23K8XCXH --source msstore`
+- Other downloads / 其他下载: [GitHub Releases](https://github.com/open-workbox/SlideEase/releases). Windows (installer / portable zip), macOS (Apple Silicon / Intel), Linux (AppImage / deb)
 
 ### Install with AI / 交给 AI 安装
 

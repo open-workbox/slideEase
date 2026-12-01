@@ -3,3 +3,4 @@ dist
 *.log
 contest
 /shot.png
+promo/out/
